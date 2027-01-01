@@ -12,14 +12,15 @@ export type PublicChannel = Pick<Channel,"id"|"name"|"minimum">;
 export type CartPreview = {pieces:number; minimum:number; ready:boolean; lines:{variantId:string; sku:string; name:string; size:string; color:string; image:string; quantity:number; available?:number; unitPriceCents?:number; subtotalCents?:number}[]; totalCents?:number};
 
 /** Importación de prueba: datos aportados por el administrador, en MXN. */
-export type SupplierImportSource = "sample" | "file";
+export type SupplierImportSource = "sample" | "file" | "chunchi";
 export type SupplierImportRow = {
  index:number; sku:string; name:string; brand:string; category:string;
- variantCount:number; costCents:number|null; channelPrices:Partial<Record<ChannelId,number>>;
+ variantCount:number; costCents:number|null; costMaxCents?:number; channelPrices:Partial<Record<ChannelId,number>>; channelMaxPrices?:Partial<Record<ChannelId,number>>;
  status:"ready"|"duplicate"|"invalid"; message?:string;
 };
 export type SupplierImportPreview = {
  rows:SupplierImportRow[]; ready:number; duplicates:number; invalid:number;
+ provider?:{token:string;page:number;total:number|null;totalPages:number|null;hasNext:boolean;search:string;fetchedAt:string};
 };
 export type SupplierImportResult = {
  imported:number; skipped:number; preview:SupplierImportPreview;
