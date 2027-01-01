@@ -71,3 +71,19 @@ export async function modifyOrder(code:string,action:unknown,markup:unknown):Pro
  if(action==="cancel"){await rpc("cancel_catalog_order",{order_code:code});return {...o,status:"cancelado"}}
  throw new BusinessError("Acción inválida.");
 }
+
+/** Prueba local: únicamente agrega borradores. No modifica registros previos ni inventario. */
+export function importProductDrafts(drafts:Product[]):{imported:number;skipped:number}{
+ if(!demoMode())throw new BusinessError("La importación de prueba está disponible únicamente en modo local.",403);
+ if(!Array.isArray(drafts)||drafts.length>100)throw new BusinessError("Lote de importación no válido.");
+ const products=drafts.map(p=>validateProduct({...p,active:false,featured:false,channels:["bajo-pedido","emprendedor","mayoreo"],variants:p.variants.map(v=>({...v,stock:0}))}));
+ const state=localState(),existingSkus=new Set(state.products.flatMap(p=>p.variants.map(v=>v.sku.toUpperCase()))),existingIds=new Set(state.products.map(p=>p.id)),added:Product[]=[];
+ for(const product of products){
+  const skus=product.variants.map(v=>v.sku.toUpperCase());
+  if(existingIds.has(product.id)||skus.some(s=>existingSkus.has(s)))continue;
+  existingIds.add(product.id);for(const sku of skus)existingSkus.add(sku);
+  added.push(product);
+ }
+ if(added.length){state.products.unshift(...added);save(state);}
+ return {imported:added.length,skipped:products.length-added.length};
+}
