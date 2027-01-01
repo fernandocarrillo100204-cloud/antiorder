@@ -1,11 +1,12 @@
 import "server-only";
 import {randomUUID} from "node:crypto";
-import {BusinessError} from "./domain";
+import {BusinessError,normalizePhotoReference} from "./domain";
+import {demoMode,service} from "../supabase/server";
 
 const ENDPOINT="https://chunchimayorista.com/wp-json/wc/store/v1/products";
 const PAGE_SIZE=20, MAX_VARIATION_REQUESTS=3, TTL=15*60*1000;
 type ObjectRow=Record<string,unknown>;
-type Entry={supplierId:number;sku:string;name:string;brand:string;category:string;publishedPrice:number|null;currency:"MXN";variants?:{supplierId:number;sku:string;size:string;color:string;publishedPrice:number|null}[];importError?:string};
+type Entry={supplierId:number;sku:string;name:string;brand:string;category:string;publishedPrice:number|null;currency:"MXN";sourcePhotoUrl?:string;variants?:{supplierId:number;sku:string;size:string;color:string;publishedPrice:number|null}[];importError?:string};
 export type ChunchiBatch={rows:Entry[];page:number;total:number|null;totalPages:number|null;hasNext:boolean;search:string;fetchedAt:string};
 const snapshots=new Map<string,{batch:ChunchiBatch;expires:number}>();
 let running=false, nextRequestAt=0;
@@ -29,7 +30,7 @@ const delay=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
 async function query(params:Record<string,string>,fetcher:typeof fetch){
  // Todas las consultas van a un origen fijo. Sin credenciales, cookies, proxies adicionales ni redirects.
  const url=new URL(ENDPOINT);for(const [key,value] of Object.entries(params))url.searchParams.set(key,value);
- url.searchParams.set("_fields","id,name,sku,type,prices,brands,categories,attributes,variations,variation,is_password_protected,is_purchasable,is_in_stock");
+ url.searchParams.set("_fields","id,name,sku,type,prices,brands,categories,attributes,variations,variation,is_password_protected,is_purchasable,is_in_stock,images");
  const remaining=nextRequestAt-Date.now();
  if(remaining>2000)throw new BusinessError("El proveedor ha limitado las consultas. Espera "+Math.ceil(remaining/1000)+" segundos antes de volver a intentar.",429);
  if(remaining>0)await delay(remaining);
@@ -74,6 +75,7 @@ function optionLabels(parent:ObjectRow,variation:ObjectRow){
 function plainEntry(p:ObjectRow):Entry{
  const supplierId=id(p.id),sku=clean(p.sku,100)||("CH-"+supplierId);
  const e:Entry={supplierId,sku,name:clean(p.name)||sku,brand:names(p.brands)[0]||"Sin marca indicada",category:names(p.categories)[0]||"Sin categoría indicada",publishedPrice:published(p.prices),currency:"MXN"};
+ const photo=list(p.images).map(x=>normalizePhotoReference(object(x).src)).find(Boolean);if(photo)e.sourcePhotoUrl=photo;
  if(!supplierId)e.importError="Identificador del proveedor inválido.";
  else if(p.is_password_protected===true)e.importError="Producto protegido; no se importará.";
  else if(p.is_purchasable===false&&p.type!=="variable")e.importError="El proveedor no permite comprar este producto.";
@@ -125,13 +127,15 @@ export async function fetchChunchiBatch(rawPage:unknown,rawSearch:unknown,fetche
   return {rows:entries,page,total:result.total,totalPages:result.totalPages,hasNext,search,fetchedAt:new Date().toISOString()};
  }finally{running=false}
 }
-export function saveChunchiBatch(batch:ChunchiBatch){
+export async function saveChunchiBatch(batch:ChunchiBatch){
+ if(!demoMode()){const token=randomUUID(),s=service();await s.from("catalog_import_batches").delete().lt("expires_at",new Date().toISOString());const {error}=await s.from("catalog_import_batches").insert({token,payload:batch,expires_at:new Date(Date.now()+TTL).toISOString()});if(error)throw new Error("No se pudo guardar la vista previa.");return token;}
  const now=Date.now();for(const [key,value] of snapshots)if(value.expires<=now)snapshots.delete(key);
  while(snapshots.size>=12)snapshots.delete(snapshots.keys().next().value!);
  const token=randomUUID();snapshots.set(token,{batch,expires:now+TTL});return token;
 }
-export function readChunchiBatch(token:unknown){
+export async function readChunchiBatch(token:unknown){
  if(typeof token!=="string"||token.length!==36)throw new BusinessError("Carga primero el lote de Chunchi.",409);
+ if(!demoMode()){const {data,error}=await service().from("catalog_import_batches").select("payload").eq("token",token).gt("expires_at",new Date().toISOString()).maybeSingle();if(error||!data)throw new BusinessError("La vista previa venció. Carga nuevamente la página antes de importar.",409);return data.payload as ChunchiBatch;}
  const snapshot=snapshots.get(token);
  if(!snapshot||snapshot.expires<=Date.now()){snapshots.delete(token);throw new BusinessError("La vista previa venció. Carga nuevamente la página antes de importar.",409)}
  return snapshot.batch;
