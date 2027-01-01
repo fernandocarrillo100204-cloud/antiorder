@@ -59,7 +59,7 @@ function draft(raw:unknown,source:SupplierImportSource):{product:Product;sku:str
  const product=validateProduct({
   id:productId,name,brand,category,description:source==="sample"?"Producto ficticio de demostración.":source==="chunchi"?"":"Borrador importado. Revisa costo e inventario antes de publicar.",
   image:source==="sample"?field(p.image,"Foto de muestra",2000,true):"",
-  active:false,featured:false,channels:["bajo-pedido","emprendedor","mayoreo"],variants
+  active:false,featured:false,channels:["bajo-pedido","emprendedor","mayoreo"],variants,...(source==="chunchi"&&typeof p.sourcePhotoUrl==="string"?{sourcePhotoUrl:p.sourcePhotoUrl}:{})
  });
  return {product,sku,cost:Math.min(...variants.map(v=>v.costCents)),max:Math.max(...variants.map(v=>v.costCents))};
 }

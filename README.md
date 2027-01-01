@@ -1,101 +1,75 @@
-# MODO — Catálogo mayorista (MVP)
+# Antiorder — Catálogo mayorista (MODO, marca provisional)
 
-Nombre provisional: MODO. Proyecto Next.js + Tailwind + TypeScript, preparado para Supabase y Vercel. Sin pagos en línea, sin registro de clientes. Las imágenes originales y los costos, marcas y existencias de demostración **no representan el inventario real del proveedor**.
+Next.js + Tailwind + Supabase. Catálogo sin cobros en línea, con pedido por código y seguimiento por WhatsApp. La interfaz pública no contiene enlace de acceso administrativo.
 
-## 1. Probar en tu computadora (Windows / VS Code)
+## 1. Actualizar y arrancar (Windows / VS Code)
 
-1. Instala Node.js 24 LTS desde https://nodejs.org/ y Visual Studio Code.
-2. Descomprime el ZIP en una carpeta, por ejemplo `C:\\Proyectos\\modo-mvp`.
-3. Abre esa carpeta en VS Code (Archivo > Abrir carpeta).
-4. Abre Terminal > Nueva terminal y ejecuta estos comandos, uno a la vez:
+Abre la carpeta del repositorio en VS Code. En Terminal ejecuta:
 
-```bash
-npm ci
-npm run dev
+```powershell
+git pull
+npm.cmd ci
+npm.cmd run dev
 ```
 
-5. Abre http://localhost:3000 en tu navegador.
-6. En otra pestaña entra directamente a http://localhost:3000/admin. No existe enlace público de login.
+Abre http://localhost:3000; el panel de administración es http://localhost:3000/admin.
+Si no agregas variables de Supabase, se ejecutará una **demo local**, con datos ficticios y sin conexión al proyecto real. Usuario de prueba `admin@demo.local`, contraseña `modo-demo-2027`. Nunca uses estas credenciales en producción. Los cambios de la demo se guardan en `.demo/` y no se sincronizan con Supabase.
 
-Credenciales de demostración (solo localhost):
-- Correo: `admin@demo.local`
-- Contraseña: `modo-demo-2027`
+## 2. Usar la base real
 
-El modo local persiste los productos, inventario, pedidos y fotos en la carpeta oculta `.demo/`, que nunca se sube a GitHub. Para recuperar los datos iniciales, detén el servidor y elimina esa carpeta (esto borra los pedidos y cambios locales). No uses las credenciales de demo en producción.
+En el proyecto Supabase Antiorder ya creado, abre Settings > API Keys. Copia `.env.example` como `.env.local`:
 
-## 2. Qué puedes probar
-
-- Elige Stock, Bajo pedido, Paq. emprendedor o Mayoreo.
-- Filtra por marca/categoría; elige talla, color y cantidad.
-- Confirma el pedido: obtendrás un código único.
-- Entra a /admin, abre Pedidos y busca el código.
-- Cotiza un pedido de mayoreo desde la ventana de detalle.
-- Edita canales, productos, stock por variante y fotografías.
-- Cancela un pedido de stock para liberar las piezas reservadas.
-
-Los precios públicos son incrementos sobre el costo: con $200 de costo, Stock = $500, Bajo pedido = $450, Emprendedor = $420. En Mayoreo no se envía ningún campo monetario al visitante. El carrito envía solo identificadores y cantidades, y el servidor devuelve la vista de importes cuando corresponde. La cotización de mayoreo parte del costo congelado al crear el pedido y se registra una sola vez.
-
-## 3. Conectar Supabase (siguiente fase)
-
-El modo local es para probar. Para publicar, es obligatorio configurar Supabase; en Vercel el modo demo se desactiva.
-
-1. Crea un proyecto nuevo y vacío en https://supabase.com.
-2. Abre SQL Editor. Pega y ejecuta una única vez el contenido completo de `supabase/migrations/001_catalog.sql`.
-3. En Authentication > Users crea el usuario administrador con tu correo y contraseña segura. Desactiva el registro público si no lo necesitas.
-4. Copia el UUID del usuario y ejecuta en el SQL Editor, reemplazando el valor:
-
-```sql
-insert into public.admins(user_id) values ('UUID-DEL-USUARIO');
+```powershell
+Copy-Item .env.example .env.local
 ```
 
-5. Copia `.env.example` a `.env.local` y proporciona las credenciales del proyecto:
-   - SUPABASE_URL: URL del proyecto.
-   - SUPABASE_ANON_KEY: clave anon de Supabase (legacy, si corresponde).
-   - SUPABASE_SERVICE_ROLE_KEY: clave privada service_role (legacy, si corresponde).
-   - WHATSAPP_NUMBER: número de tu negocio con código de país, sin espacios ni +.
-6. Reinicia el servidor. Entra a /admin con las credenciales que creaste. La base de producción empieza sin productos; los puedes registrar en administración.
-7. Antes de publicar, prueba la conexión real, permisos, bloqueo de acceso directo a las tablas, autenticación y generación simultánea de pedidos. Las migraciones SQL y el SDK están incluidos; todavía no se han conectado a un proyecto real de Supabase.
+Abre `.env.local` en VS Code y establece:
 
-**Nunca** añadas las claves de servicio a una variable con prefijo NEXT_PUBLIC_, scripts de navegador, capturas de pantalla o commits. El servidor es el único que accede a la base y calcula precios. Las tablas tienen RLS y no se conceden permisos a clientes anónimos o autenticados. El administrador autorizado ve sus costos en pantalla y puede introducirlos. Las imágenes son públicas; no subas información privada al bucket.
+- `SUPABASE_URL`: URL HTTPS del proyecto.
+- `SUPABASE_PUBLISHABLE_KEY`: clave pública/publishable del proyecto.
+- `SUPABASE_SECRET_KEY`: clave secreta del proyecto (solo servidor).
+- `WHATSAPP_NUMBER`: opcional, número comercial con código de país. Si no lo defines, la aplicación obtiene el número configurado en la tabla privada `catalog_settings`.
 
-Sesión admin: cookie HttpOnly, SameSite Strict, Secure en producción, comprobación de usuario y lista privada de administradores; duración máxima de una hora en esta versión, sin renovación automática. Cierra sesión al terminar.
+También se aceptan las claves legacy `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` si están habilitadas. No utilices NEXT_PUBLIC_, no subas `.env.local` a GitHub y nunca envíes claves secretas por chat. El modo demo se deshabilita si hay configuración Supabase parcial o si se despliega en Vercel.
 
-## 4. Catálogo de Chunchi Mayorista
+Reinicia con Ctrl+C y `npm.cmd run dev`. En `/admin`, el propietario con invitación puede pulsar **Activar mi cuenta invitada**, introducir su correo autorizado y crear una contraseña privada de 12 a 72 caracteres. Mantén habilitado Confirm email en Supabase Authentication. Confirma el correo recibido y vuelve a iniciar sesión. Si el servicio de confirmación no permite enviar correo, invita al usuario desde Supabase Authentication > Users. Si creas manualmente una cuenta con auto-confirmación, un propietario del proyecto debe agregar su UUID verificado a la tabla privada admins; no se concederá acceso solo por coincidir un correo auto-confirmado. No otorgues privilegios a terceros. El primer login de un usuario con correo confirmado consume la invitación de la tabla privada `catalog_admin_invites` y agrega su ID a `admins`. Después puedes desactivar el registro público en Supabase.
 
-Revisamos públicamente las colecciones de camisetas y gorras y recopilamos una pequeña muestra de SKU y precios publicados. Consulta `scripts/supplier-sample.json`.
+El proyecto real tiene las migraciones `001_catalog.sql` y `20270101221026_antiorder_production.sql`, ya aplicadas al proyecto Antiorder. Para otra base nueva, aplica ambas en ese orden; **no vuelvas a ejecutar las migraciones sobre el proyecto existente**. Mantén RLS habilitado y no concedas acceso a las tablas comerciales ni los RPC a anon/authenticated. La clave secreta jamás llega al cliente.
 
-El importador opcional consulta la API pública WooCommerce Store API (si el proveedor permite el acceso):
+## 3. Catálogo
 
-```bash
-npm run import:catalog -- --limit=20
+- En **Productos**, revisa costos y disponibilidad antes de seleccionar y activar los borradores.
+- En **Importar**, consulta Chunchi por páginas de hasta 20 productos. Permite buscar, seleccionar, guardar borradores y evitar SKU duplicados. Para variantes, obtiene únicamente identificadores y precios verificables en MXN. El importe publicado se toma como costo provisional; confirmar flete, gastos e impuestos con el proveedor.
+- En **Productos**, selecciona hasta 5 borradores con referencias de Chunchi y pulsa **Traer fotos (hasta 5)**. Confirma que tienes autorización de uso. Las imágenes se descargan a Storage o a la demo, máximo 4 MB por foto. Si el proveedor bloquea la consulta o una foto no está disponible, no se eluden restricciones; puede subirse manualmente una foto autorizada.
+- La opción de JSON admite hasta 100 registros por archivo. No permite publicar o asignar inventario ficticio. La vista previa de Chunchi permanece en el servidor/DB por 15 minutos.
+- Los productos importados no habilitan Stock automáticamente; su inventario se inicia en cero.
+- Activar o desactivar en lote hasta 100 productos. La tabla de administración muestra 30 registros a la vez; el catálogo público solicita páginas de 48 al servidor.
+
+La base real se ha inicializado con una muestra de 20 referencias reales de consulta previa. Los productos están inactivos, stock cero, con rutas privadas de las fotografías para descargarlas cuando el proveedor permita acceso. No representa el catálogo completo ni disponibilidad actual. No se suben datos del proveedor o costos al repositorio.
+
+## 4. Operación
+
+1. El cliente elige un canal y agrega variantes/cantidades.
+2. El servidor valida precios y mínimos, y registra un único pedido. Un reintento con el mismo identificador no reserva dos veces.
+3. El cliente recibe un código MZ-XXXXX y puede abrir WhatsApp.
+4. Busca el código en administración. Para Stock, pulsa **Confirmar recepción del pedido** cuando el cliente te contacte. La reserva pendiente vence a las 24 horas y se libera al consultar pedidos, Stock o preparar el carrito. No hay pago en línea.
+5. Mayoreo se cotiza manualmente usando costos del pedido congelados. No viajan campos monetarios en sus respuestas públicas.
+
+Los porcentajes son incrementos: costo de MXN 200 -> Stock 500, Bajo pedido 450, Paq. emprendedor 420. La confirmación normal de Stock no cambia el precio congelado. Cancelar libera las piezas reservadas.
+
+## 5. Desplegar
+
+En Vercel, importa el repositorio `fernandocarrillo100204-cloud/antiorder`, framework Next.js. Usa un plan con permiso de uso comercial; Hobby está reservado para proyectos personales/no comerciales. Antes de contratar un plan, revisa costos y límites. Configura las tres variables Supabase de la sección 2 como variables de servidor y, opcionalmente, WhatsApp. No publiques una demo ni subas secretos. En Supabase configura Authentication > URL Configuration, Site URL de la página desplegada para la confirmación del correo, y confirma el dominio. Prueba registro/admin, catálogo, reservas, pedidos, fotos y WhatsApp en el despliegue antes de anunciarlo a clientes.
+
+## 6. Pruebas y límites
+
+```powershell
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run build
 ```
 
-Se genera `catalog-import.json` con las referencias públicas, moneda, precio publicado, categoría y atributos disponibles; no descarga ni publica las fotos ni considera el precio publicado como tu costo. El acceso directo al endpoint estuvo bloqueado desde el entorno de construcción, así que la ejecución contra el sitio aún no está validada. No se intentan eludir restricciones. Debes comprobar tus costos en MXN, existencias y disponer de permiso para usar fotos antes de cargar el catálogo. La carga masiva automática a Supabase queda para una fase posterior, después de validar los datos.
+Solo en la demo, con el servidor iniciado puedes ejecutar `npm.cmd run test:api`. No ejecutes las pruebas que modifican datos contra producción.
+El SQL se diseñó con funciones exclusivas del rol de servicio, RLS, control de idempotencia de pedidos, límites de solicitudes persistentes y expiración de reservas. No hay tareas de descarga masiva de todo el sitio del proveedor. El ritmo de importación se limita a peticiones pequeñas, con respeto a bloqueos HTTP y autorización del administrador.
 
-## 5. GitHub y Vercel
-
-No se creó ni se modificó ningún repositorio existente. Para continuar, crea un repo privado nuevo y sube esta carpeta desde VS Code o GitHub Desktop; la carpeta ya incluye `.gitignore`. No subas `.env.local`, `.demo`, `node_modules` ni `.next`.
-
-En Vercel, importa el repo, selecciona Next.js y configura las variables de Supabase/WhatsApp en Settings > Environment Variables. No publiques la demo. Primero confirma la conexión de Supabase y revisa los controles de producción.
-
-## 6. Pruebas
-
-```bash
-npm run typecheck
-npm test
-npm run build
-```
-
-Con el servidor local iniciado puedes ejecutar también `npm run test:api` para probar el flujo de una base de demostración. El script crea, cotiza y cancela pedidos de prueba, carga una fotografía, crea/desactiva un producto y cambia/restaura el mínimo de Stock; no lo ejecutes en producción.
-
-Verificación realizada: compilación y TypeScript correctos; 7 pruebas unitarias, prueba de API local y recorrido de navegador (inicio, catálogo, carrito, pedido, login, búsqueda administrativa, mayoreo y vista móvil). La migración se ensayó con PostgreSQL embebido, incluyendo reserva, bloqueo de edición de stock desactualizado, cotización y cancelación. No es una conexión a Supabase alojado.
-
-Decisiones MVP:
-- Un pedido pertenece a un solo canal; mínimo sobre todas las piezas.
-- Stock reserva existencias en cuanto se genera el código; cancelar desde administración devuelve las piezas. Bajo pedido, emprendedor y mayoreo no descuentan inventario de Stock.
-- Los precios y costos unitarios, nombres y SKU se congelan en los pedidos. Las cotizaciones mayoreo quedan irreversiblemente registradas.
-- El catálogo usa fotografías originales de ejemplo y marcas ficticias, con un importe ilustrativo en pesos mexicanos.
-- No hay cobro, envíos, creación de cuentas de clientes, ni catálogo masivo automático.
-- Sin número de WhatsApp configurado se abre compartir por WhatsApp, no un chat dirigido a tu número.
-- En demo local, los archivos JSON son adecuados solo para una instancia de prueba. Supabase usa operaciones SQL atómicas y validaciones de stock/precio concurrentes.
-- Antes del uso comercial: establecer limitación de solicitudes y caducidad de reservas abandonadas para evitar pedidos automatizados, añadir paginación de catálogo y pedidos para volúmenes grandes, y verificar despliegue real. No es todavía una tienda lista para producción a gran escala.
+Antes de operar comercialmente: verifica precios/datos/permiso de productos, completa las fotos autorizadas, crea el usuario administrador con correo confirmado, realiza la conexión real de la app y pruebas de carga, y verifica el plan/URL de Vercel. En la fase actual, el catálogo público está paginado en base de datos; el panel administra el conjunto de registros y pagina la presentación, por lo que con catálogos muy grandes requerirá paginación administrativa en base de datos.

@@ -10,7 +10,10 @@ const COOKIE="modo_admin";
 function equal(a:string,b:string){const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y)}
 function localSecret(){const file=join(demoDir(),"session-secret");if(!existsSync(file))try{writeFileSync(file,randomBytes(32).toString("hex"),{flag:"wx",mode:0o600})}catch{}return readFileSync(file,"utf8")}
 function sign(s:string){return createHmac("sha256",localSecret()).update(s).digest("hex")}
-async function isAdmin(id:string){const {data,error}=await service().from("admins").select("user_id").eq("user_id",id).maybeSingle();return !error&&!!data}
+async function isAdmin(id:string,verifiedEmail?:string){
+ const s=service(),{data,error}=await s.from("admins").select("user_id").eq("user_id",id).maybeSingle();if(!error&&data)return true;
+ if(!verifiedEmail)return false;const claimed=await s.rpc("claim_catalog_admin",{p_user:id,p_verified_email:verifiedEmail});return !claimed.error&&claimed.data===true;
+}
 export async function getAdmin(){
  const token=(await cookies()).get(COOKIE)?.value;
  if(!token)return false;
@@ -30,9 +33,24 @@ export async function login(email:unknown,password:unknown){
   const expiry=String(Date.now()+3600000);token=expiry+"."+sign(expiry);
  }else{
   const {data,error}=await authClient().auth.signInWithPassword({email,password});
-  if(error||!data.session||!data.user||!await isAdmin(data.user.id))throw new BusinessError("Credenciales incorrectas o usuario no autorizado.",401);
+  if(error||!data.session||!data.user||!await isAdmin(data.user.id,data.user.email_confirmed_at&&data.user.confirmation_sent_at?data.user.email:undefined))throw new BusinessError("Credenciales incorrectas o usuario no autorizado.",401);
   token=data.session.access_token;maxAge=Math.min(3600,data.session.expires_in);
  }
  (await cookies()).set(COOKIE,token,{httpOnly:true,secure:!demoMode(),sameSite:"strict",path:"/",maxAge});
 }
 export async function logout(){(await cookies()).delete(COOKIE)}
+
+/** Alta inicial únicamente para un correo autorizado por el propietario. */
+export async function activateInvitedAccount(rawEmail:unknown,rawPassword:unknown){
+ if(demoMode())throw new BusinessError("No está disponible en modo demo.",403);
+ if(typeof rawEmail!=="string"||!rawEmail.includes("@")||rawEmail.length>300||typeof rawPassword!=="string"||rawPassword.length<12||rawPassword.length>72)throw new BusinessError("Usa un correo válido y una contraseña de 12 a 72 caracteres.");
+ const email=rawEmail.trim().toLowerCase();
+ const {data,error}=await service().from("catalog_admin_invites").select("email").eq("email",email).maybeSingle();
+ // Respuesta genérica: no revelar si el correo está autorizado.
+ if(error)throw new Error("No se pudo comprobar la invitación.");
+ if(!data)return;
+ const response=await authClient().auth.signUp({email,password:rawPassword});
+ if(response.error){console.error("[admin invite]",response.error.code);throw new BusinessError("No se pudo enviar la confirmación. Intenta después o solicita el alta desde Supabase.");}
+ if(response.data.session)throw new BusinessError("Auth no exigió confirmación por correo. Activa Confirm email en Supabase y solicita el alta segura.");
+ // No se otorgan privilegios aquí. El login requiere el correo confirmado y consume la invitación.
+}

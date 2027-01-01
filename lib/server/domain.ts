@@ -75,6 +75,10 @@ export function cancelOrder(state:State,code:string):Order {
  }
  o.status="cancelado";return o;
 }
+export function normalizePhotoReference(value:unknown):string|undefined{
+ if(typeof value!=="string"||value.length>2000)return;
+ try{const u=new URL(value);if(u.hostname!=="chunchimayorista.com"||u.port||u.username||u.password||!["http:","https:"].includes(u.protocol)||!u.pathname.startsWith("/wp-content/uploads/"))return;u.protocol="https:";u.hash="";return u.href;}catch{return}
+}
 export function validateProduct(raw:unknown):Product {
  const p=raw as Product;
  if(!p||typeof p!=="object")throw new BusinessError("Producto no válido.");
@@ -85,7 +89,7 @@ export function validateProduct(raw:unknown):Product {
  if(!Array.isArray(p.variants)||!p.variants.length||p.variants.length>100)throw new BusinessError("Agrega al menos una variante.");
  const variants=p.variants.map(v=>({id:str(v.id,"ID variante",100),sku:str(v.sku,"SKU",100),size:str(v.size,"Talla",80,true),color:str(v.color,"Color",80,true),stock:integer(v.stock,0,100000,"Inventario"),costCents:integer(v.costCents,1,100000000,"Costo")}));
  if(new Set(variants.map(v=>v.id)).size!==variants.length||new Set(variants.map(v=>v.sku.toUpperCase())).size!==variants.length)throw new BusinessError("Las variantes tienen SKU o ID duplicado.");
- return {id,name,brand,category,description,image,active:p.active===true,featured:p.featured===true,channels:[...new Set(p.channels)],variants};
+ return {id,name,brand,category,description,image,active:p.active===true,featured:p.featured===true,channels:[...new Set(p.channels)],variants,...(normalizePhotoReference(p.sourcePhotoUrl)?{sourcePhotoUrl:normalizePhotoReference(p.sourcePhotoUrl)}:{})};
 }
 export function validateChannel(raw:unknown):Channel {
  const c=raw as Channel;
