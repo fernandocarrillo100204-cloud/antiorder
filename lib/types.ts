@@ -1,0 +1,12 @@
+export type ChannelId = "stock" | "bajo-pedido" | "emprendedor" | "mayoreo";
+export type Channel = {id:ChannelId; name:string; markup:number|null; minimum:number; active:boolean;};
+export type Variant = {id:string; sku:string; size:string; color:string; stock:number; costCents:number};
+export type Product = {id:string; name:string; brand:string; category:string; description:string; image:string; active:boolean; featured:boolean; channels:ChannelId[]; variants:Variant[]; supplierSku?:string;};
+export type CartLine = {variantId:string; quantity:number};
+export type OrderItem = {variantId:string; productId:string; sku:string; name:string; size:string; color:string; quantity:number; costCents:number; unitPriceCents:number|null; subtotalCents:number|null};
+export type Order = {code:string; channel:ChannelId; channelName:string; createdAt:string; status:"pendiente"|"por-cotizar"|"cotizado"|"cancelado"; pieces:number; markup:number|null; minimum:number; totalCents:number|null; items:OrderItem[]};
+export type State = {products:Product[]; channels:Channel[]; orders:Order[]};
+export type PublicVariant = Omit<Variant,"costCents"> & {priceCents?:number};
+export type PublicProduct = Omit<Product,"variants"|"channels"|"supplierSku"|"active"> & {variants:PublicVariant[]};
+export type PublicChannel = Pick<Channel,"id"|"name"|"minimum">;
+export type CartPreview = {pieces:number; minimum:number; ready:boolean; lines:{variantId:string; sku:string; name:string; size:string; color:string; image:string; quantity:number; available?:number; unitPriceCents?:number; subtotalCents?:number}[]; totalCents?:number};

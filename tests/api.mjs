@@ -1,0 +1,51 @@
+// Solo demo local; ejecuta con servidor iniciado en localhost.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {randomUUID} from "node:crypto";
+const base="http://localhost:3000";
+let cookie="";
+async function request(path,body,admin=false){
+ const r=await fetch(base+path,{method:body===undefined?"GET":"POST",headers:{"Content-Type":"application/json",...(admin?{Cookie:cookie}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ if(r.headers.get("set-cookie"))cookie=r.headers.get("set-cookie").split(";")[0];
+ const json=await r.json();
+ return {...json,httpStatus:r.status}
+}
+const publicStock=await request("/api/catalogo?canal=stock");
+assert.equal(publicStock.httpStatus,200);
+assert.ok(publicStock.products.length);
+const p=publicStock.products.find(p=>p.variants.some(v=>v.stock>=1));
+const v=p.variants.find(v=>v.stock>=1);
+assert.ok(v.priceCents>0);
+assert.doesNotMatch(JSON.stringify(publicStock),/costCents|markup/i);
+const wholesale=await request("/api/catalogo?canal=mayoreo");
+assert.equal(wholesale.httpStatus,200);
+assert.doesNotMatch(JSON.stringify(wholesale),/priceCents|costCents|subtotalCents|totalCents|markup/i);
+const adminDenied=await request("/api/admin");assert.equal(adminDenied.httpStatus,401);
+const wholesalePreview=await request("/api/carrito",{channel:"mayoreo",lines:[{variantId:v.id,quantity:30}]});
+assert.doesNotMatch(JSON.stringify(wholesalePreview),/priceCents|costCents|subtotalCents|totalCents|markup/i);
+assert.equal(wholesalePreview.ready,true);
+const rejected=await request("/api/pedidos",{channel:"mayoreo",lines:[{variantId:v.id,quantity:29}]});assert.equal(rejected.httpStatus,400);
+const stock=await request("/api/pedidos",{channel:"stock",lines:[{variantId:v.id,quantity:1,priceCents:1}]});assert.equal(stock.httpStatus,201);assert.equal(stock.totalCents,v.priceCents);assert.match(stock.code,/^MZ-[A-Z2-9]{5}$/);
+const after=await request("/api/catalogo?canal=stock");
+assert.equal(after.products.flatMap(p=>p.variants).find(x=>x.id===v.id)?.stock??0,v.stock-1);
+const wholesaleOrder=await request("/api/pedidos",{channel:"mayoreo",lines:[{variantId:v.id,quantity:30}]});
+assert.equal(wholesaleOrder.httpStatus,201);assert.doesNotMatch(JSON.stringify(wholesaleOrder),/priceCents|costCents|subtotalCents|totalCents|markup/i);
+const login=await request("/api/admin/login",{email:"admin@demo.local",password:process.env.DEMO_ADMIN_PASSWORD||"modo-demo-2027"});assert.equal(login.httpStatus,200);
+const a=await request("/api/admin",undefined,true);assert.equal(a.httpStatus,200);assert.ok(a.orders.some(o=>o.code===stock.code));assert.equal(a.orders.find(o=>o.code===wholesaleOrder.code).totalCents,null);
+const q=await request("/api/admin/pedidos",{code:wholesaleOrder.code,action:"quote",markup:110},true);assert.equal(q.httpStatus,200);assert.equal(q.totalCents,Math.round(q.items[0].costCents*2.1)*30);
+const second=await request("/api/admin/pedidos",{code:wholesaleOrder.code,action:"quote",markup:0},true);assert.equal(second.httpStatus,400);
+assert.equal((await request("/api/admin/pedidos",{code:stock.code,action:"cancel"},true)).httpStatus,200);
+assert.equal((await request("/api/admin/pedidos",{code:wholesaleOrder.code,action:"cancel"},true)).httpStatus,200);
+const fd=new FormData();fd.append("file",new Blob([readFileSync("public/products/p1.webp")],{type:"image/webp"}),"p1.webp");
+const uploaded=await fetch(base+"/api/admin/fotos",{method:"POST",headers:{Cookie:cookie},body:fd});assert.equal(uploaded.status,200);
+const {image}=await uploaded.json();assert.equal((await fetch(base+image)).status,200);
+const uuid=randomUUID(),product={id:uuid,name:"Prueba integrada",brand:"Demo",category:"Ropa",description:"",image,active:true,featured:false,channels:["stock"],variants:[{id:uuid+"-v",sku:"TEST-"+uuid,size:"M",color:"Negro",stock:4,costCents:10000}],expectedStock:{}};
+assert.equal((await request("/api/admin/productos",product,true)).httpStatus,200);
+const created=await request("/api/catalogo?canal=stock");assert.ok(created.products.some(p=>p.id===uuid));
+assert.equal((await request("/api/admin/productos",{...product,active:false,expectedStock:{[uuid+"-v"]:4}},true)).httpStatus,200);
+const stockChannel=a.channels.find(c=>c.id==="stock");
+assert.equal((await request("/api/admin/canales",{...stockChannel,minimum:2},true)).httpStatus,200);
+assert.equal((await request("/api/carrito",{channel:"stock",lines:[{variantId:v.id,quantity:1}]})).ready,false);
+assert.equal((await request("/api/admin/canales",stockChannel,true)).httpStatus,200);
+assert.equal((await request("/api/admin/logout",{},true)).httpStatus,200);
+console.log("API: catálogo, precios privados, mínimo, pedido, autorización, cotización y cancelación correctos.");

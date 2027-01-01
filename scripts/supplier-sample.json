@@ -1,0 +1,18 @@
+{
+  "source": "https://chunchimayorista.com/",
+  "note": "Muestra de referencias públicas consultadas. Son SKU y precios publicados, no costos ni inventario confirmado. No se incluye fotografía de terceros.",
+  "products": [
+    {"supplierSku":"#BES-049","category":"Camisetas","publishedPrice":14.79,"currency":"USD"},
+    {"supplierSku":"#BES-145","category":"Camisetas","publishedPrice":14.79,"currency":"USD"},
+    {"supplierSku":"#BES-029","category":"Camisetas","publishedPrice":14.79,"currency":"USD"},
+    {"supplierSku":"#BES-046","category":"Camisetas","publishedPrice":14.79,"currency":"USD"},
+    {"supplierSku":"#BES-047","category":"Camisetas","publishedPrice":14.79,"currency":"USD"},
+    {"supplierSku":"#BES-073","category":"Camisetas","publishedPrice":14.79,"currency":"USD"},
+    {"supplierSku":"go-1208-8","category":"Gorras","publishedPrice":10.43,"currency":"USD"},
+    {"supplierSku":"go-1208-8-2","category":"Gorras","publishedPrice":10.43,"currency":"USD"},
+    {"supplierSku":"go-1211-1","category":"Gorras","publishedPrice":9.33,"currency":"USD"},
+    {"supplierSku":"go-1211-2","category":"Gorras","publishedPrice":9.33,"currency":"USD"},
+    {"supplierSku":"go-1218-1","category":"Gorras","publishedPrice":9.33,"currency":"USD"},
+    {"supplierSku":"go-1218-10","category":"Gorras","publishedPrice":9.33,"currency":"USD"}
+  ]
+}
