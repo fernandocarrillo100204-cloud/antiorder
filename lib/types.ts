@@ -10,3 +10,17 @@ export type PublicVariant = Omit<Variant,"costCents"> & {priceCents?:number};
 export type PublicProduct = Omit<Product,"variants"|"channels"|"supplierSku"|"active"> & {variants:PublicVariant[]};
 export type PublicChannel = Pick<Channel,"id"|"name"|"minimum">;
 export type CartPreview = {pieces:number; minimum:number; ready:boolean; lines:{variantId:string; sku:string; name:string; size:string; color:string; image:string; quantity:number; available?:number; unitPriceCents?:number; subtotalCents?:number}[]; totalCents?:number};
+
+/** Importación de prueba: datos aportados por el administrador, en MXN. */
+export type SupplierImportSource = "sample" | "file";
+export type SupplierImportRow = {
+ index:number; sku:string; name:string; brand:string; category:string;
+ variantCount:number; costCents:number|null; channelPrices:Partial<Record<ChannelId,number>>;
+ status:"ready"|"duplicate"|"invalid"; message?:string;
+};
+export type SupplierImportPreview = {
+ rows:SupplierImportRow[]; ready:number; duplicates:number; invalid:number;
+};
+export type SupplierImportResult = {
+ imported:number; skipped:number; preview:SupplierImportPreview;
+};
