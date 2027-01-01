@@ -35,11 +35,13 @@ export default function Admin({demo}:{demo:boolean}){
  </div>
 }
 
-/** Panel de prueba: solo catálogo ficticio o datos propios autorizados. */
+/** Importación de catálogo del proveedor y datos autorizados, solo en modo local. */
 function ImportPanel({onSaved}:{onSaved:()=>Promise<void>}){
  const [source,setSource]=useState<SupplierImportSource>("sample");
  const [payload,setPayload]=useState<unknown>(null);
  const [fileName,setFileName]=useState("");
+ const [providerSearch,setProviderSearch]=useState("");
+ const [providerPage,setProviderPage]=useState("1");
  const [preview,setPreview]=useState<SupplierImportPreview|null>(null);
  const [selected,setSelected]=useState<number[]>([]);
  const [authorized,setAuthorized]=useState(false);
@@ -48,11 +50,15 @@ function ImportPanel({onSaved}:{onSaved:()=>Promise<void>}){
  const [result,setResult]=useState<string>("");
  async function loadPreview(nextSource:SupplierImportSource,nextPayload?:unknown){
   setBusy(true);setError("");setResult("");setPreview(null);setSelected([]);setAuthorized(false);
-  setSource(nextSource);setPayload(nextPayload??null);
+  setSource(nextSource);setPayload(nextSource==="chunchi"?null:nextPayload??null);
   try{
-   const next=await post<SupplierImportPreview>("/api/admin/importar",{action:"preview",source:nextSource,payload:nextPayload});
+   const next=await post<SupplierImportPreview>("/api/admin/importar",nextSource==="chunchi"?{action:"preview",source:nextSource,...nextPayload as {page:number;search:string}}:{action:"preview",source:nextSource,payload:nextPayload});
    setPreview(next);setSelected(next.rows.filter(r=>r.status==="ready").map(r=>r.index));
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
+ }
+ function loadChunchi(page:number,search:string){
+  if(!Number.isInteger(page)||page<1||page>10000){setError("Escribe una página válida.");return;}
+  setProviderPage(String(page));setProviderSearch(search);setFileName("");void loadPreview("chunchi",{page,search});
  }
  async function loadFile(file:File){
   setFileName(file.name);setError("");setResult("");setPreview(null);setSelected([]);setAuthorized(false);
@@ -68,10 +74,10 @@ function ImportPanel({onSaved}:{onSaved:()=>Promise<void>}){
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function saveSelected(){
-  if(!selected.length||busy||source==="file"&&!authorized)return;
+  if(!selected.length||busy||source!=="sample"&&!authorized)return;
   setBusy(true);setError("");setResult("");
   try{
-   const saved=await post<SupplierImportResult>("/api/admin/importar",{action:"save",source,payload,selected,authorized});
+   const saved=await post<SupplierImportResult>("/api/admin/importar",source==="chunchi"?{action:"save",source,token:preview?.provider?.token,selected,authorized}:{action:"save",source,payload,selected,authorized});
    setPreview(saved.preview);setSelected([]);setResult(saved.imported+(saved.imported===1?" producto guardado como borrador":" productos guardados como borrador")+(saved.skipped?" · "+saved.skipped+" omitidos":"")+".");
    // Un fallo de refresco no debe hacer creer al usuario que el guardado se deshizo.
    try{await onSaved()}catch{setError("Los borradores se guardaron. Recarga el panel para verlos en Productos.")}
@@ -79,27 +85,39 @@ function ImportPanel({onSaved}:{onSaved:()=>Promise<void>}){
  }
  const ready=preview?.rows.filter(r=>r.status==="ready")??[];
  const allSelected=ready.length>0&&ready.every(r=>selected.includes(r.index));
- const fmt=(cents:number|undefined|null)=>typeof cents==="number"?money(cents):"—";
- return <section aria-label="Importación de prueba" style={{minWidth:0,maxWidth:"100%"}}>
+ const fmt=(cents:number|undefined|null,max?:number)=>typeof cents==="number"?money(cents)+(typeof max==="number"&&max>cents?" – "+money(max):""):"—";
+ const provider=preview?.provider;
+ return <section aria-label="Importación de catálogo" style={{minWidth:0,maxWidth:"100%"}}>
   <div className="channel-editor" style={{marginBottom:18}}>
-   <div className="row-between"><h2>Origen de los datos</h2><span className="status neutral">Prueba local</span></div>
-   <p className="demo-note">Carga una muestra ficticia o un JSON de productos propios autorizados. El precio en MXN se usa como costo y todo se guarda inactivo, sin existencias.</p>
+   <div className="row-between"><h2>Chunchi Mayorista</h2><span className="status neutral">Catálogo real</span></div>
+   <p className="demo-note">Consulta el catálogo público de Chunchi por lotes de hasta 20 productos. El precio publicado en MXN se usa como costo provisional. Se guardan como borradores, sin existencias ni fotos del proveedor.</p>
+   <form className="check-row wrap" onSubmit={e=>{e.preventDefault();loadChunchi(Number(providerPage),providerSearch)}}>
+    <label style={{flex:"1 1 180px",minWidth:0}}>Buscar producto<input type="search" value={providerSearch} maxLength={100} placeholder="Nombre del producto (opcional)" disabled={busy} onChange={e=>{setProviderSearch(e.target.value);setProviderPage("1")}}/></label>
+    <label style={{flex:"0 1 100px",minWidth:0}}>Página<input type="number" value={providerPage} min={1} max={10000} step={1} required disabled={busy} onChange={e=>setProviderPage(e.target.value)}/></label>
+    <button className="primary-button" disabled={busy} type="submit" style={{alignSelf:"end"}}><Icon name="box" width="18"/>{busy&&source==="chunchi"?"Consultando…":"Consultar catálogo real"}</button>
+   </form>
+   {provider&&<div className="admin-toolbar wrap" style={{margin:0}}><p className="demo-note">Página {provider.page}{provider.totalPages!==null?" de "+provider.totalPages:""}{provider.total!==null?" · "+provider.total.toLocaleString("es-MX")+" productos del proveedor":""}</p><div className="check-row wrap"><button type="button" className="secondary-button compact" disabled={busy||provider.page<=1} onClick={()=>loadChunchi(provider.page-1,provider.search)}>Anterior</button><button type="button" className="secondary-button compact" disabled={busy||!provider.hasNext} onClick={()=>loadChunchi(provider.page+1,provider.search)}>Siguiente</button></div></div>}
+  </div>
+  <div className="channel-editor" style={{marginBottom:18}}>
+   <div className="row-between"><h2>Otros orígenes</h2><span className="status neutral">Prueba local</span></div>
+   <p className="demo-note">Carga un archivo autorizado o una muestra ficticia.</p>
    <div className="check-row wrap">
     <button type="button" className="primary-button" disabled={busy} onClick={()=>{setFileName("");void loadPreview("sample")}}><Icon name="box" width="18"/> Cargar muestra de prueba</button>
     <label className="secondary-button" style={{display:"inline-flex",flexDirection:"row",alignItems:"center",cursor:busy?"not-allowed":"pointer"}}><Icon name="upload" width="18"/> Subir JSON<input type="file" accept=".json,application/json" aria-label="Subir archivo JSON" hidden disabled={busy} onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void loadFile(file)}}/></label>
     <button type="button" className="secondary-button" disabled={busy} onClick={downloadTemplate}>Descargar formato JSON</button>
    </div>
    {fileName&&<p className="demo-note">Archivo: {fileName}</p>}
-   <p className="demo-note">Hasta 100 productos por lote. No se descargan fotos ni se consulta automáticamente ningún proveedor.</p>
+   <p className="demo-note">Hasta 100 productos por archivo JSON.</p>
   </div>
   {error&&<div className="error" role="alert">{error}</div>}
   {result&&<div className="admin-notice" role="status"><Icon name="check" width="18"/>{result} Puedes revisarlos desde Productos.</div>}
-  {!preview&&<div className="table-wrap"><div className="empty"><Icon name="upload" width="35" height="35"/><h2>{busy?"Procesando datos…":"Todavía no has cargado un lote"}</h2><p>Selecciona la muestra o sube tu archivo para revisar los precios.</p></div></div>}
+  {!preview&&<div className="table-wrap"><div className="empty"><Icon name="upload" width="35" height="35"/><h2>{busy?"Procesando datos…":"Todavía no has cargado un lote"}</h2><p>Consulta Chunchi, carga la muestra o sube tu archivo para revisar los precios.</p></div></div>}
   {preview&&<>
    <div className="admin-stats"><div><span>Listos para importar</span><strong>{preview.ready}</strong></div><div><span>SKU duplicados</span><strong>{preview.duplicates}</strong></div><div><span>Registros inválidos</span><strong>{preview.invalid}</strong></div></div>
-   <div className="admin-toolbar wrap"><label className="check-label"><input type="checkbox" checked={allSelected} disabled={busy||ready.length===0} onChange={e=>setSelected(e.target.checked?ready.map(r=>r.index):[])}/> Seleccionar todos ({selected.length})</label><button type="button" className="primary-button" disabled={busy||!selected.length||source==="file"&&!authorized} onClick={saveSelected}><Icon name="plus" width="18"/>{busy?"Procesando…":"Importar "+selected.length+" como borrador"}</button></div>
-   {source==="file"&&<label className="check-label" style={{marginBottom:14}}><input type="checkbox" checked={authorized} onChange={e=>setAuthorized(e.target.checked)} disabled={busy}/> Confirmo que puedo comercializar estos productos y utilizar sus datos.</label>}
-   <div className="table-wrap"><table className="admin-table"><thead><tr><th aria-label="Selección"/><th>SKU / Producto</th><th>Marca / Categoría</th><th>Variantes</th><th>Costo MXN</th><th>Stock*</th><th>Bajo pedido</th><th>Emprendedor</th><th>Mayoreo</th><th>Estado</th></tr></thead><tbody>{preview.rows.map(row=><tr key={row.index}><td><input type="checkbox" aria-label={"Seleccionar "+row.sku} checked={selected.includes(row.index)} disabled={busy||row.status!=="ready"} onChange={e=>setSelected(prev=>e.target.checked?[...prev,row.index]:prev.filter(n=>n!==row.index))}/></td><td><strong>{row.name}</strong><br/><small>{row.sku}</small></td><td>{row.brand}<br/><small>{row.category}</small></td><td>{row.variantCount||"—"}</td><td>{fmt(row.costCents)}</td><td>{fmt(row.channelPrices.stock)}</td><td>{fmt(row.channelPrices["bajo-pedido"])}</td><td>{fmt(row.channelPrices.emprendedor)}</td><td>{row.costCents===null?"—":"Manual"}</td><td><span className={"status "+(row.status==="ready"?"ok":row.status==="invalid"?"warning":"neutral")} title={row.message}>{row.status==="ready"?"Listo":row.status==="duplicate"?"Duplicado":"Inválido"}</span>{row.message&&<><br/><small>{row.message}</small></>}</td></tr>)}</tbody></table></div>
+   <div className="admin-toolbar wrap"><label className="check-label"><input type="checkbox" checked={allSelected} disabled={busy||ready.length===0} onChange={e=>setSelected(e.target.checked?ready.map(r=>r.index):[])}/> Seleccionar todos ({selected.length})</label><button type="button" className="primary-button" disabled={busy||!selected.length||source!=="sample"&&!authorized} onClick={saveSelected}><Icon name="plus" width="18"/>{busy?"Procesando…":"Importar "+selected.length+" como borrador"}</button></div>
+   {source!=="sample"&&<label className="check-label" style={{marginBottom:14}}><input type="checkbox" checked={authorized} onChange={e=>setAuthorized(e.target.checked)} disabled={busy}/> Confirmo que puedo comercializar estos productos y utilizar sus datos.</label>}
+   <div className="table-wrap"><table className="admin-table"><thead><tr><th aria-label="Selección"/><th>SKU / Producto</th><th>Marca / Categoría</th><th>Variantes</th><th>Costo MXN</th><th>Stock*</th><th>Bajo pedido</th><th>Emprendedor</th><th>Mayoreo</th><th>Estado</th></tr></thead><tbody>{preview.rows.map(row=><tr key={row.index}><td><input type="checkbox" aria-label={"Seleccionar "+row.sku} checked={selected.includes(row.index)} disabled={busy||row.status!=="ready"} onChange={e=>setSelected(prev=>e.target.checked?[...prev,row.index]:prev.filter(n=>n!==row.index))}/></td><td><strong>{row.name}</strong><br/><small>{row.sku}</small></td><td>{row.brand}<br/><small>{row.category}</small></td><td>{row.variantCount||"—"}</td><td>{fmt(row.costCents,row.costMaxCents)}</td><td>{fmt(row.channelPrices.stock,row.channelMaxPrices?.stock)}</td><td>{fmt(row.channelPrices["bajo-pedido"],row.channelMaxPrices?.["bajo-pedido"])}</td><td>{fmt(row.channelPrices.emprendedor,row.channelMaxPrices?.emprendedor)}</td><td>{row.costCents===null?"—":"Manual"}</td><td><span className={"status "+(row.status==="ready"?"ok":row.status==="invalid"?"warning":"neutral")} title={row.message}>{row.status==="ready"?"Listo":row.status==="duplicate"?"Duplicado":"Inválido"}</span>{row.message&&<><br/><small>{row.message}</small></>}</td></tr>)}</tbody></table></div>
+   {preview.rows.length===0&&<p className="admin-notice">No se encontraron productos en esta página.</p>}
    <p className="demo-note" style={{marginTop:12}}>* El precio de Stock es solo una referencia comercial; el lote no incluye existencias ni habilita ese canal.</p>
   </>}
  </section>
