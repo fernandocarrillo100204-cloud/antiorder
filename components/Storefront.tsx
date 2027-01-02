@@ -14,16 +14,174 @@ async function request<T>(url:string,init?:RequestInit):Promise<T>{const r=await
 function post<T>(url:string,data:unknown,signal?:AbortSignal){return request<T>(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),signal})}
 function readCart(channel:ChannelId):CartLine[]{try{const parsed=JSON.parse(localStorage.getItem("modo:cart:"+channel)||"[]");return Array.isArray(parsed)?parsed.filter((x:CartLine)=>typeof x.variantId==="string"&&Number.isInteger(x.quantity)&&x.quantity>0):[]}catch{return []}}
 const logoPath="/antiorder-logo.webp";
-const logoDepths=Array.from({length:15},(_,i)=>i-7);
+// Clockwise silhouette sampled directly from the provided 1080×1080 logo.
+// Normalized to its own center; the original WebP remains untouched.
+type Vec3=[number,number,number];
+type Quat=[number,number,number,number];
+type Point2=[number,number];
+const logoOutline:Point2[]=[
+ [-0.5,-0.37731],[-0.5,-0.39892],[-0.49383,-0.41435],[-0.4784,-0.42515],[-0.45525,-0.42515],[-0.17593,-0.26157],
+ [-0.10185,-0.23843],[-0.04938,-0.23843],[-0.0216,-0.2554],[-0.00617,-0.28627],[0,-0.32176],[0.00463,-0.45448],
+ [0.01698,-0.47145],[0.02623,-0.47608],[0.05247,-0.47762],[0.07099,-0.46682],[0.08025,-0.43904],[0.0787,-0.30324],
+ [0.08488,-0.25849],[0.08951,-0.25077],[0.11574,-0.28009],[0.15432,-0.33565],[0.22685,-0.46065],[0.23611,-0.46991],
+ [0.25,-0.47608],[0.27469,-0.47608],[0.28704,-0.46991],[0.29475,-0.46065],[0.29784,-0.43287],[0.22685,-0.30941],
+ [0.2037,-0.25849],[0.19136,-0.21682],[0.18673,-0.18441],[0.18673,-0.16127],[0.1929,-0.13812],[0.21142,-0.11806],
+ [0.23765,-0.10725],[0.26235,-0.10262],[0.47531,-0.09954],[0.49383,-0.08719],[0.5,-0.07176],[0.5,-0.05015],
+ [0.49537,-0.03935],[0.48457,-0.02855],[0.47222,-0.02392],[0.24691,-0.02083],[0.2608,-0.0054],[0.31636,0.03318],
+ [0.43056,0.09954],[0.44444,0.11497],[0.44907,0.13194],[0.44753,0.14892],[0.43827,0.1659],[0.42284,0.17361],
+ [0.3966,0.17052],[0.27315,0.09491],[0.20062,0.06559],[0.16358,0.05787],[0.13426,0.05787],[0.1142,0.0625],
+ [0.10031,0.07022],[0.08951,0.08256],[0.07562,0.12577],[0.07099,0.18441],[0.06944,0.34182],[0.06481,0.35417],
+ [0.04784,0.36806],[0.02315,0.3696],[0.00772,0.36343],[-0.00463,0.34799],[-0.00772,0.33565],[-0.00617,0.12886],
+ [-0.0108,0.12731],[-0.0679,0.20293],[-0.21759,0.46219],[-0.2392,0.47762],[-0.26235,0.47762],[-0.27469,0.47299],
+ [-0.28858,0.45602],[-0.28704,0.42824],[-0.12654,0.14738],[-0.10802,0.0841],[-0.10648,0.03009],[-0.11265,0.01157],
+ [-0.12809,-0.0054],[-0.16049,-0.01929],[-0.19753,-0.02392],[-0.31327,-0.02392],[-0.32562,-0.02701],[-0.33951,-0.03627],
+ [-0.34722,-0.05015],[-0.34722,-0.07485],[-0.33796,-0.09028],[-0.32099,-0.09954],[-0.17593,-0.10108],[-0.13426,-0.10725],
+ [-0.12346,-0.11034],[-0.12346,-0.11343],[-0.15741,-0.14738],[-0.21451,-0.19213],[-0.48302,-0.35262],[-0.49228,-0.36034]
+];
+const identity:Quat=[0,0,0,1];
+const zero:Vec3=[0,0,0];
+const dot=(a:Vec3,b:Vec3)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a:Vec3,b:Vec3):Vec3=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unit=(v:Vec3):Vec3=>{const n=Math.hypot(...v)||1;return [v[0]/n,v[1]/n,v[2]/n]};
+const normalizeQ=(q:Quat):Quat=>{const n=Math.hypot(...q)||1;return [q[0]/n,q[1]/n,q[2]/n,q[3]/n]};
+function multiplyQ(a:Quat,b:Quat):Quat{
+ const [x,y,z,w]=a,[i,j,k,l]=b;
+ return normalizeQ([w*i+x*l+y*k-z*j,w*j-x*k+y*l+z*i,w*k+x*j-y*i+z*l,w*l-x*i-y*j-z*k]);
+}
+function axisAngle(axis:Vec3,angle:number):Quat{
+ const [x,y,z]=unit(axis),s=Math.sin(angle/2);
+ return [x*s,y*s,z*s,Math.cos(angle/2)];
+}
+function rotatePoint(v:Vec3,q:Quat):Vec3{
+ const u:Vec3=[q[0],q[1],q[2]],t=cross(u,v),f=cross(u,t);
+ return [v[0]+2*(q[3]*t[0]+f[0]),v[1]+2*(q[3]*t[1]+f[1]),v[2]+2*(q[3]*t[2]+f[2])];
+}
+function trackball(x:number,y:number,rect:DOMRect):Vec3{
+ const radius=Math.min(rect.width,rect.height)*.48||1;
+ const px=(x-rect.left-rect.width/2)/radius,py=(y-rect.top-rect.height/2)/radius;
+ const d=px*px+py*py;
+ return d<=1?[px,py,Math.sqrt(1-d)]:unit([px,py,0]);
+}
+type LogoSurface={points:Vec3[];normal:Vec3;face:boolean;center:Vec3};
+const logoThickness=.105;
+const front:Vec3[]=logoOutline.map(([x,y])=>[x,y,logoThickness/2]);
+const back:Vec3[]=logoOutline.map(([x,y])=>[x,y,-logoThickness/2]);
+function logoSurface(points:Vec3[],normal:Vec3,face=false):LogoSurface{
+ const n=points.length,center=points.reduce<Vec3>((a,p)=>[a[0]+p[0]/n,a[1]+p[1]/n,a[2]+p[2]/n],[0,0,0]);
+ return {points,normal,face,center};
+}
+const logoMesh:LogoSurface[]=[
+ logoSurface(front,[0,0,1],true),logoSurface(back,[0,0,-1],true),
+ ...logoOutline.map(([x,y],i)=>{
+  const j=(i+1)%logoOutline.length,[nx,ny]=logoOutline[j];
+  return logoSurface([front[i],back[i],back[j],front[j]],unit([ny-y,x-nx,0]));
+ })
+];
+// Render the actual extruded silhouette. No image rectangle, SVG filters or layered bitmap planes.
+function renderLogo(ctx:CanvasRenderingContext2D,width:number,height:number,q:Quat){
+ ctx.clearRect(0,0,width,height);
+ const camera=3.4,scale=Math.min(width,height)*.76,light=unit([-.48,-.66,.78]);
+ const project=([x,y,z]:Vec3)=>{const p=scale*camera/(camera-z);return [width/2+x*p,height/2+y*p] as Point2};
+ const visible=logoMesh.flatMap(surface=>{
+  const center=rotatePoint(surface.center,q),normal=rotatePoint(surface.normal,q);
+  if(dot(normal,[-center[0],-center[1],camera-center[2]])<=0)return [];
+  const diffuse=Math.max(0,dot(normal,light));
+  const shade=Math.round(surface.face?4+15*diffuse:14+40*diffuse);
+  return [{center,face:surface.face,shade,points:surface.points.map(p=>project(rotatePoint(p,q)))}];
+ });
+ // Side quads are depth-sorted, then the camera-facing solid face covers their inner edges.
+ visible.sort((a,b)=>Number(a.face)-Number(b.face)||a.center[2]-b.center[2]);
+ for(const surface of visible){
+  const {points,shade}=surface;ctx.beginPath();
+  ctx.moveTo(points[0][0],points[0][1]);
+  for(const [x,y] of points.slice(1))ctx.lineTo(x,y);
+  ctx.closePath();ctx.fillStyle="rgb("+shade+","+shade+","+shade+")";ctx.fill();
+  if(!surface.face){ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=.45;ctx.stroke();}
+ }
+}
+function InteractiveLogo(){
+ const stageRef=useRef<HTMLDivElement>(null),canvasRef=useRef<HTMLCanvasElement>(null);
+ useEffect(()=>{
+  const stage=stageRef.current,canvas=canvasRef.current;
+  if(!stage||!canvas)return;
+  const ctx=canvas.getContext("2d",{alpha:true});
+  if(!ctx)return;
+  const media=window.matchMedia("(prefers-reduced-motion: reduce)");
+  let reduced=media.matches,paused=false,orientation:Quat=reduced?identity:axisAngle([-.25,.75,.18],.28);
+  let velocity:Vec3=zero,dragging:number|null=null,previous:Vec3|null=null,lastMove=0;
+  let width=0,height=0,frame=0,lastFrame=performance.now(),keyboardPause=0;
+  function draw(){if(width&&height)renderLogo(ctx!,width,height,orientation)}
+  function resize(){
+   const rect=stage!.getBoundingClientRect();width=rect.width;height=rect.height;
+   const dpr=Math.min(window.devicePixelRatio||1,2);
+   canvas!.width=Math.max(1,Math.round(width*dpr));canvas!.height=Math.max(1,Math.round(height*dpr));
+   ctx!.setTransform(canvas!.width/(width||1),0,0,canvas!.height/(height||1),0,0);draw();
+  }
+  function tick(now:number){
+   const dt=Math.min(.05,Math.max(0,(now-lastFrame)/1000));lastFrame=now;
+   if(dragging===null){
+    const t=now/1000;
+    const auto:Vec3=reduced||paused||now<keyboardPause?zero:[.26+.16*Math.sin(t*.63),.70+.12*Math.cos(t*.41),.18+.15*Math.sin(t*.37)];
+    const blend=1-Math.exp(-dt*2.4);
+    velocity=reduced||paused?zero:velocity.map((v,i)=>v+(auto[i]-v)*blend) as Vec3;
+    const speed=Math.hypot(...velocity);
+    if(speed>.002){orientation=multiplyQ(axisAngle(velocity,speed*dt),orientation);draw()}
+   }
+   frame=requestAnimationFrame(tick);
+  }
+  function pointerDown(e:PointerEvent){
+   if(dragging!==null||e.button!==0||!e.isPrimary)return;
+   e.preventDefault();dragging=e.pointerId;velocity=zero;lastMove=performance.now();
+   previous=trackball(e.clientX,e.clientY,stage!.getBoundingClientRect());
+   stage!.setPointerCapture(e.pointerId);stage!.dataset.dragging="true";
+  }
+  function pointerMove(e:PointerEvent){
+   if(e.pointerId!==dragging||!previous)return;
+   const next=trackball(e.clientX,e.clientY,stage!.getBoundingClientRect()),axis=cross(previous,next);
+   const length=Math.hypot(...axis),angle=Math.atan2(length,Math.max(-1,Math.min(1,dot(previous,next))));
+   const now=performance.now(),dt=Math.max(.012,(now-lastMove)/1000);
+   if(length>.00001){
+    orientation=multiplyQ(axisAngle(axis,angle),orientation);
+    const speed=Math.min(5,angle/dt);velocity=unit(axis).map(v=>v*speed) as Vec3;draw();
+   }
+   previous=next;lastMove=now;
+  }
+  function pointerEnd(e:PointerEvent){
+   if(e.pointerId!==dragging)return;
+   dragging=null;previous=null;delete stage!.dataset.dragging;
+   if(e.type==="pointercancel"||performance.now()-lastMove>110||reduced||paused)velocity=zero;
+   if(stage!.hasPointerCapture(e.pointerId))stage!.releasePointerCapture(e.pointerId);
+  }
+  function keyboard(e:KeyboardEvent){
+   if(e.key===" "){e.preventDefault();paused=!paused;velocity=zero;return}
+   if(e.key==="Home"){e.preventDefault();orientation=identity;velocity=zero;keyboardPause=performance.now()+1800;draw();return}
+   const axes:Record<string,Vec3>={ArrowLeft:[0,-1,0],ArrowRight:[0,1,0],ArrowUp:[1,0,0],ArrowDown:[-1,0,0],q:[0,0,-1],e:[0,0,1]};
+   const axis=axes[e.key];if(!axis)return;
+   e.preventDefault();orientation=multiplyQ(axisAngle(axis,.23),orientation);
+   velocity=zero;keyboardPause=performance.now()+1400;draw();
+  }
+  function motionChange(){reduced=media.matches;if(reduced)velocity=zero}
+  resize();stage.dataset.ready="true";
+  const observer=typeof ResizeObserver!=="undefined"?new ResizeObserver(resize):null;
+  observer?.observe(stage);window.addEventListener("resize",resize);
+  media.addEventListener("change",motionChange);
+  stage.addEventListener("pointerdown",pointerDown);stage.addEventListener("pointermove",pointerMove);
+  stage.addEventListener("pointerup",pointerEnd);stage.addEventListener("pointercancel",pointerEnd);stage.addEventListener("lostpointercapture",pointerEnd);
+  stage.addEventListener("keydown",keyboard);frame=requestAnimationFrame(tick);
+  return ()=>{
+   cancelAnimationFrame(frame);observer?.disconnect();window.removeEventListener("resize",resize);media.removeEventListener("change",motionChange);
+   stage.removeEventListener("pointerdown",pointerDown);stage.removeEventListener("pointermove",pointerMove);
+   stage.removeEventListener("pointerup",pointerEnd);stage.removeEventListener("pointercancel",pointerEnd);stage.removeEventListener("lostpointercapture",pointerEnd);
+   stage.removeEventListener("keydown",keyboard);delete stage.dataset.ready;delete stage.dataset.dragging;
+  };
+ },[]);
+ return <div ref={stageRef} className="landing-brand logo-stage" role="group" tabIndex={0} aria-label="Logo interactivo de Antiorder. Arrastra para girar en cualquier dirección. Usa las flechas, Q y E para girar con el teclado, y espacio para pausar o continuar.">
+  <img src={logoPath} className="logo-static" alt="Antiorder" width={1080} height={1080} draggable={false} fetchPriority="high"/>
+  <canvas ref={canvasRef} className="logo-canvas" aria-hidden="true"/>
+ </div>
+}
 function Brand({landing=false}:{landing?:boolean}){
- return <Link href="/" className={landing?"landing-brand":"store-brand"} aria-label="Antiorder, inicio">
-  {landing?<><svg className="logo-filters" width="0" height="0" aria-hidden="true" focusable="false">
-   <defs>
-    <filter id="antiorder-face" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0.006  0 0 0 0 0.006  0 0 0 0 0.006  -0.2126 -0.7152 -0.0722 0 0.995"/></filter>
-    <filter id="antiorder-edge" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0.14  0 0 0 0 0.14  0 0 0 0 0.14  -0.2126 -0.7152 -0.0722 0 0.995"/></filter>
-   </defs>
-  </svg><span className="logo-spinner" aria-hidden="true">{logoDepths.map(depth=><img key={depth} src={logoPath} alt="" width={1080} height={1080} draggable={false} fetchPriority={depth===7?"high":"auto"} className={"logo-layer "+(Math.abs(depth)===7?"logo-face":"logo-edge")+(depth===7?" logo-front":"")} style={{transform:"translateZ("+depth+"px)"}}/>)}</span></>:<img src={logoPath} alt="Antiorder" width={1080} height={1080}/>}
- </Link>
+ return landing?<InteractiveLogo/>:<Link href="/" className="store-brand" aria-label="Antiorder, inicio"><img src={logoPath} alt="Antiorder" width={1080} height={1080}/></Link>
 }
 function SocialIcons(){
  return <div className="landing-social" aria-label="Redes sociales pendientes de conectar">

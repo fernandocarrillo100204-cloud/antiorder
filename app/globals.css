@@ -100,22 +100,11 @@
 }
 
 
-/* Original logo, layered in depth to create a subtle 3D rotation on the landing page. */
-.landing-brand{position:relative;perspective:650px;perspective-origin:50% 50%}
-.logo-filters{position:absolute;width:0;height:0;pointer-events:none}
-.logo-spinner{display:block;position:relative;width:100%;height:100%;transform-style:preserve-3d;animation:antiorder-rotate 9s linear infinite}
-.landing-brand .logo-layer{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;mix-blend-mode:normal;backface-visibility:visible;pointer-events:none;user-select:none}
-.landing-brand .logo-face{filter:url(#antiorder-face)}
-.landing-brand .logo-edge{filter:url(#antiorder-edge)}
-.landing-brand:hover .logo-spinner,.landing-brand:focus-visible .logo-spinner{animation-play-state:paused}
-@keyframes antiorder-rotate{from{transform:rotateY(0deg)}to{transform:rotateY(360deg)}}
-@media(prefers-reduced-motion:reduce){
-  .logo-spinner{animation:none;transform:none}
-  .landing-brand .logo-layer:not(.logo-front){display:none}
-  .landing-brand .logo-front{transform:none!important;filter:none;mix-blend-mode:multiply}
-}
-@supports not (transform-style:preserve-3d){
-  .logo-spinner{animation:none;transform:none}
-  .landing-brand .logo-layer:not(.logo-front){display:none}
-  .landing-brand .logo-front{transform:none!important;filter:none;mix-blend-mode:multiply}
-}
+/* The interactive mark is a genuine projected silhouette, without a background plane. */
+.logo-stage{position:relative;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;overflow:visible}
+.logo-stage[data-dragging="true"]{cursor:grabbing}
+.logo-stage .logo-static,.logo-stage .logo-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.logo-stage .logo-canvas{visibility:hidden;display:block}
+.logo-stage[data-ready="true"] .logo-canvas{visibility:visible}
+.logo-stage[data-ready="true"] .logo-static{visibility:hidden}
+.logo-stage:focus-visible{outline:1px dashed #777;outline-offset:4px}
