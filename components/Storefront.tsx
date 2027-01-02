@@ -6,19 +6,25 @@ import type {CartLine,CartPreview,ChannelId,PublicChannel,PublicProduct,PublicVa
 import {money} from "@/lib/format";
 import {Icon} from "./Icons";
 const nav=["Inicio","Paquetes de inicio","Lotes de maquillaje","Más vendidos","Menudeo","Perfumes"];
-const fallback:PublicChannel[]=[{id:"stock",name:"Stock",minimum:1},{id:"bajo-pedido",name:"Bajo pedido",minimum:3},{id:"emprendedor",name:"Paq. emprendedor",minimum:10},{id:"mayoreo",name:"Mayoreo",minimum:30}];
-const descriptions:Record<ChannelId,string>={stock:"Entrega desde inventario", "bajo-pedido":"Elige y realiza tu pedido",emprendedor:"Para comenzar a vender",mayoreo:"Cotización personalizada"};
+const fallback:PublicChannel[]=[{id:"stock",name:"Stock",minimum:1},{id:"bajo-pedido",name:"Bajo pedido",minimum:3},{id:"mayoreo",name:"Mayoreo",minimum:30}];
+const publicChannels=(channels:PublicChannel[])=>fallback.flatMap(c=>channels.filter(channel=>channel.id===c.id));
 type Result={code:string;pieces:number;channel:ChannelId;whatsappUrl:string|null;totalCents?:number};
 function href(channel:ChannelId,section?:string){return "/catalogo?canal="+channel+(section?"&seccion="+encodeURIComponent(section):"")}
 async function request<T>(url:string,init?:RequestInit):Promise<T>{const r=await fetch(url,{...init,cache:"no-store"});const data=await r.json();if(!r.ok)throw new Error(data.error||"Inténtalo de nuevo.");return data}
 function post<T>(url:string,data:unknown,signal?:AbortSignal){return request<T>(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data),signal})}
 function readCart(channel:ChannelId):CartLine[]{try{const parsed=JSON.parse(localStorage.getItem("modo:cart:"+channel)||"[]");return Array.isArray(parsed)?parsed.filter((x:CartLine)=>typeof x.variantId==="string"&&Number.isInteger(x.quantity)&&x.quantity>0):[]}catch{return []}}
+const logoPath="/antiorder-logo.webp";
+const logoDepths=Array.from({length:15},(_,i)=>i-7);
 function Brand({landing=false}:{landing?:boolean}){
  return <Link href="/" className={landing?"landing-brand":"store-brand"} aria-label="Antiorder, inicio">
-  <img src="/antiorder-logo.webp" alt="Antiorder" width={1080} height={1080} fetchPriority={landing?"high":"auto"}/>
+  {landing?<><svg className="logo-filters" width="0" height="0" aria-hidden="true" focusable="false">
+   <defs>
+    <filter id="antiorder-face" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0.006  0 0 0 0 0.006  0 0 0 0 0.006  -0.2126 -0.7152 -0.0722 0 0.995"/></filter>
+    <filter id="antiorder-edge" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0.14  0 0 0 0 0.14  0 0 0 0 0.14  -0.2126 -0.7152 -0.0722 0 0.995"/></filter>
+   </defs>
+  </svg><span className="logo-spinner" aria-hidden="true">{logoDepths.map(depth=><img key={depth} src={logoPath} alt="" width={1080} height={1080} draggable={false} fetchPriority={depth===7?"high":"auto"} className={"logo-layer "+(Math.abs(depth)===7?"logo-face":"logo-edge")+(depth===7?" logo-front":"")} style={{transform:"translateZ("+depth+"px)"}}/>)}</span></>:<img src={logoPath} alt="Antiorder" width={1080} height={1080}/>}
  </Link>
 }
-function channelLabel(c:PublicChannel){return c.name==="Paq. emprendedor"?"Paquete emprendedor":c.name}
 function SocialIcons(){
  return <div className="landing-social" aria-label="Redes sociales pendientes de conectar">
   <span title="Instagram — pendiente de conectar" aria-label="Instagram (próximamente)" role="img"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.4" cy="6.7" r="1" fill="currentColor" stroke="none"/></svg></span>
@@ -29,7 +35,7 @@ function ProductImage({product,className=""}:{product:{image:string;name:string}
 function StoreHeader({channel,count,current,screen,section}:{channel:ChannelId;count:number;current:PublicChannel;screen:"catalog"|"cart";section:string}){
  return <header className="public-header">
   <div className="public-header-row">
-   {screen==="catalog"?<div className="public-title"><h1>{channelLabel(current)}</h1><p>Mínimo {current.minimum} {current.minimum===1?"pieza":"piezas"}</p></div>:<Link className="public-back" href={href(channel)}><Icon name="back" width="18"/> Catálogo</Link>}
+   {screen==="catalog"?<div className="public-title"><h1>{current.name}</h1><p>Mínimo {current.minimum} {current.minimum===1?"pieza":"piezas"}</p></div>:<Link className="public-back" href={href(channel)}><Icon name="back" width="18"/> Catálogo</Link>}
    <Brand/>
    <Link href={"/carrito?canal="+channel} className="bag-link public-bag" aria-label={"Carrito, "+count+" piezas"}><Icon name="bag" width="24" height="24"/><span>{count}</span></Link>
   </div>
@@ -69,7 +75,7 @@ export default function Storefront({screen}:{screen:"home"|"catalog"|"cart"}){
   const abort=new AbortController();setLoading(true);setError("");setCatalogChannel(null);setProducts([]);
   const params=new URLSearchParams({canal:channel,pagina:String(page),seccion:section,buscar:search,marca:brand==="Todas"?"":brand,categoria:category==="Todas"?"":category});
   const url="/api/catalogo"+(screen==="catalog"?"?"+params.toString():"");
-  const timer=setTimeout(()=>{request<Partial<CatalogPage>&{channels:PublicChannel[]}>(url,{signal:abort.signal}).then(data=>{setChannels(data.channels);setProducts(data.products||[]);setTotal(data.total||0);setPageSize(data.pageSize||48);setBrands(data.brands||[]);setCategories(data.categories||[]);setCatalogChannel(channel);setLoading(false)}).catch(e=>{if(e.name!=="AbortError"){setError(e.message);setLoading(false)}})},screen==="catalog"?200:0);
+  const timer=setTimeout(()=>{request<Partial<CatalogPage>&{channels:PublicChannel[]}>(url,{signal:abort.signal}).then(data=>{setChannels(publicChannels(data.channels));setProducts(data.products||[]);setTotal(data.total||0);setPageSize(data.pageSize||48);setBrands(data.brands||[]);setCategories(data.categories||[]);setCatalogChannel(channel);setLoading(false)}).catch(e=>{if(e.name!=="AbortError"){setError(e.message);setLoading(false)}})},screen==="catalog"?200:0);
   return ()=>{clearTimeout(timer);abort.abort()};
  },[channel,screen,page,section,search,brand,category]);
  function changeCart(next:CartLine[]){requestKey.current=null;setCart(next);setPreview(null);setError("");try{localStorage.setItem("modo:cart:"+channel,JSON.stringify(next))}catch{}}
@@ -101,9 +107,7 @@ export default function Storefront({screen}:{screen:"home"|"catalog"|"cart"}){
   <div className="landing-menu">
    <Brand landing/>
    <nav className="landing-channels" aria-label="Canales de compra">
-    {channels.map(c=><Link key={c.id} href={href(c.id)} className="landing-channel" title={"Mínimo "+c.minimum+" "+(c.minimum===1?"pieza":"piezas")}>{channelLabel(c)}</Link>)}
-    {channels.some(c=>c.id==="bajo-pedido")&&<Link href={href("bajo-pedido","Calzado")} className="landing-channel">Sneakers</Link>}
-    <button type="button" className="landing-channel landing-pending" disabled title="Próximamente">Dorsal Club <small>Pendiente</small></button>
+    {channels.map(c=><Link key={c.id} href={href(c.id)} className="landing-channel" title={"Mínimo "+c.minimum+" "+(c.minimum===1?"pieza":"piezas")}>{c.name}</Link>)}
    </nav>
    <SocialIcons/>
    {error&&<p className="error" role="alert">{error}</p>}
