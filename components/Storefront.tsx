@@ -198,6 +198,15 @@ function StoreHeader({channel,count,screen}:{channel:ChannelId;count:number;scre
   </div>
  </header>
 }
+function BrandMenu({brands,value,onChange}:{brands:string[];value:string;onChange:(brand:string)=>void}){
+ const options=[{value:"",label:"TODO"},...brands.filter(Boolean).map(brand=>({value:brand,label:brand}))];
+ return <aside className="catalog-brands" aria-label="Marcas del catálogo">
+  <h2 className="brands-heading">Marcas</h2>
+  <div className="brand-list" role="group" aria-label="Filtrar por marca">
+   {options.map(option=><button type="button" key={option.value} className="brand-option" aria-pressed={value===option.value} onClick={()=>onChange(option.value)}>{option.label}</button>)}
+  </div>
+ </aside>
+}
 export default function Storefront({screen}:{screen:"home"|"catalog"|"cart"}){
  const params=useSearchParams();
  const channel=(fallback.some(c=>c.id===params.get("canal"))?params.get("canal"):"stock") as ChannelId;
@@ -210,7 +219,7 @@ export default function Storefront({screen}:{screen:"home"|"catalog"|"cart"}){
  const [search,setSearch]=useState("");
  const [page,setPage]=useState(1),[total,setTotal]=useState(0),[pageSize,setPageSize]=useState(48),[brands,setBrands]=useState<string[]>([]),[categories,setCategories]=useState<string[]>([]);
  const requestKey=useRef<string|null>(null);
- const [brand,setBrand]=useState("Todas");
+ const [brand,setBrand]=useState("");
  const [category,setCategory]=useState("Todas");
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
@@ -226,10 +235,10 @@ export default function Storefront({screen}:{screen:"home"|"catalog"|"cart"}){
  const current=channels.find(c=>c.id===channel)||fallback.find(c=>c.id===channel)!;
  const wholesale=channel==="mayoreo";
  const count=loadedCart===channel?cart.reduce((s,l)=>s+l.quantity,0):0;
- useEffect(()=>{setCart(readCart(channel));setLoadedCart(channel);setBrand("Todas");setCategory("Todas");setSearch("");setPage(1);requestKey.current=null;setSelected(null);setResult(null);setPreview(null);setError("");},[channel,section]);
+ useEffect(()=>{setCart(readCart(channel));setLoadedCart(channel);setBrand("");setBrands([]);setCategories([]);setCategory("Todas");setSearch("");setPage(1);requestKey.current=null;setSelected(null);setResult(null);setPreview(null);setError("");},[channel,section]);
  useEffect(()=>{
   const abort=new AbortController();setLoading(true);setError("");setCatalogChannel(null);setProducts([]);
-  const params=new URLSearchParams({canal:channel,pagina:String(page),seccion:section,buscar:search,marca:brand==="Todas"?"":brand,categoria:category==="Todas"?"":category});
+  const params=new URLSearchParams({canal:channel,pagina:String(page),seccion:section,buscar:search,marca:brand,categoria:category==="Todas"?"":category});
   const url="/api/catalogo"+(screen==="catalog"?"?"+params.toString():"");
   const timer=setTimeout(()=>{request<Partial<CatalogPage>&{channels:PublicChannel[]}>(url,{signal:abort.signal}).then(data=>{setChannels(publicChannels(data.channels));setProducts(data.products||[]);setTotal(data.total||0);setPageSize(data.pageSize||48);setBrands(data.brands||[]);setCategories(data.categories||[]);setCatalogChannel(channel);setLoading(false)}).catch(e=>{if(e.name!=="AbortError"){setError(e.message);setLoading(false)}})},screen==="catalog"?200:0);
   return ()=>{clearTimeout(timer);abort.abort()};
@@ -272,11 +281,20 @@ export default function Storefront({screen}:{screen:"home"|"catalog"|"cart"}){
  {screen==="catalog"?<main className="container catalog">
   <h1 className="sr-only">{current.name}</h1>
   <nav className="channel-tabs" aria-label="Canales de compra">{channels.map(c=><Link key={c.id} className={channel===c.id?"active":""} aria-current={channel===c.id?"page":undefined} href={href(c.id,section==="Todos"?undefined:section)}>{c.name}</Link>)}</nav>
-  <div className="catalog-toolbar"><label className="filter-select brand-filter"><Icon name="filter" width="20"/><select aria-label="Filtrar por marca" value={brand} onChange={e=>{setBrand(e.target.value);setPage(1)}}><option value="Todas">Todas las marcas</option>{brands.map(b=><option key={b}>{b}</option>)}</select></label><div className="search-field"><Icon name="search" width="20"/><input aria-label="Buscar productos" placeholder="Buscar producto, marca o SKU" value={search} onChange={e=>{setSearch(e.target.value);setPage(1)}}/></div><label className="filter-select"><select aria-label="Filtrar categoría" value={category} onChange={e=>{setCategory(e.target.value);setPage(1)}}><option value="Todas">Todas las categorías</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label></div>
-  <div className="results-line"><span>{loading?"Cargando…":total+" productos"}</span>{section!=="Todos"&&<Link href={href(channel)}>{section} ×</Link>}<span className="result-right">{wholesale?"Cotización personalizada":"Precios en MXN"}</span></div>
+  <div className="catalog-layout">
+   <BrandMenu brands={brands} value={brand} onChange={value=>{setBrand(value);setPage(1)}}/>
+   <section className="catalog-content" aria-label="Productos">
+    <div className="catalog-toolbar">
+     <h2 className="catalog-brand-title">{brand||"TODO"}</h2>
+     <div className="search-field"><Icon name="search" width="19"/><input aria-label="Buscar productos" placeholder="Buscar productos" value={search} onChange={e=>{setSearch(e.target.value);setPage(1)}}/></div>
+     <label className="filter-select"><select aria-label="Filtrar categoría" value={category} onChange={e=>{setCategory(e.target.value);setPage(1)}}><option value="Todas">Todas las categorías</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+    </div>
+    <div className="results-line"><span aria-live="polite">{loading?"Cargando…":total+" productos"}</span>{section!=="Todos"&&<Link href={href(channel)}>{section} ×</Link>}<span className="result-right">{wholesale?"Cotización personalizada":"Precios en MXN"}</span></div>
   {error&&<div role="alert" className="error">{error}</div>}
-  {loading?<div className="product-grid">{Array.from({length:8},(_,i)=><div className="skeleton" key={i}/>)}</div>:filtered.length?<div className="product-grid">{filtered.map(p=><article key={p.id} className="product-card"><button onClick={()=>openProduct(p)} className="product-photo" aria-label={"Ver "+p.name}><ProductImage product={p}/>{p.featured&&<span className="product-tag">Destacado</span>}<span className="quick-add"><Icon name="plus" width="18"/></span></button><div className="product-info"><span className="brand">{p.brand}</span><button onClick={()=>openProduct(p)} className="product-title">{p.name}</button><div className="product-meta"><strong>{!wholesale&&p.variants[0]?.priceCents!==undefined?(p.variants.some(v=>v.priceCents!==p.variants[0].priceCents)?"Desde ":"")+money(Math.min(...p.variants.map(v=>v.priceCents!))):"Solicitar cotización"}</strong><span>{p.variants.length>1?p.variants.length+" variantes":p.variants[0]?.color}</span></div></div></article>)}</div>:<div className="empty"><Icon name="search" width="36"/><h2>{search||brand!=="Todas"||category!=="Todas"?"No encontramos productos":"No hay productos disponibles"}</h2>{(search||brand!=="Todas"||category!=="Todas")&&<button className="secondary-button" onClick={()=>{setSearch("");setBrand("Todas");setCategory("Todas");setPage(1)}}>Limpiar filtros</button>}{section!=="Todos"&&<Link className="secondary-button" href={href(channel)}>Ver todos los productos</Link>}</div>}
+  {loading?<div className="product-grid">{Array.from({length:10},(_,i)=><div className="skeleton" key={i}/>)}</div>:filtered.length?<div className="product-grid">{filtered.map(p=><article key={p.id} className="product-card"><button onClick={()=>openProduct(p)} className="product-photo" aria-label={"Ver "+p.name}><ProductImage product={p}/>{p.featured&&<span className="product-tag">Destacado</span>}<span className="quick-add"><Icon name="plus" width="18"/></span></button><div className="product-info"><span className="brand">{p.brand}</span><button onClick={()=>openProduct(p)} className="product-title">{p.name}</button><div className="product-meta"><strong>{!wholesale&&p.variants[0]?.priceCents!==undefined?(p.variants.some(v=>v.priceCents!==p.variants[0].priceCents)?"Desde ":"")+money(Math.min(...p.variants.map(v=>v.priceCents!))):"Solicitar cotización"}</strong><span>{p.variants.length>1?p.variants.length+" variantes":p.variants[0]?.color}</span></div></div></article>)}</div>:<div className="empty"><Icon name="search" width="36"/><h2>{search||brand!==""||category!=="Todas"?"No encontramos productos":"No hay productos disponibles"}</h2>{(search||brand!==""||category!=="Todas")&&<button className="secondary-button" onClick={()=>{setSearch("");setBrand("");setCategory("Todas");setPage(1)}}>Limpiar filtros</button>}{section!=="Todos"&&<Link className="secondary-button" href={href(channel)}>Ver todos los productos</Link>}</div>}
  {!loading&&maxPage>1&&<div className="catalog-pagination"><button className="secondary-button" disabled={page<=1} onClick={()=>{setPage(p=>p-1);window.scrollTo({top:0,behavior:"smooth"})}}>Anterior</button><span>Página {page} de {maxPage}</span><button className="secondary-button" disabled={page>=maxPage} onClick={()=>{setPage(p=>p+1);window.scrollTo({top:0,behavior:"smooth"})}}>Siguiente</button></div>}
+   </section>
+  </div>
  </main>:<main className="container cart-page">
   <Link className="back-link" href={href(channel)}><Icon name="back" width="18"/> Continuar comprando</Link>
   {result?<div className="confirmation"><div className="success-icon"><Icon name="check" width="32" height="32"/></div><h1>Pedido registrado</h1><p>Comparte este código para darle seguimiento a tu pedido.{result.channel==="stock"?" Tu reserva está disponible durante 24 horas hasta que confirmemos tu solicitud.":""}</p><div className="order-code">{result.code}</div><div className="confirm-details"><span>{result.pieces} piezas</span><span>{current.name}</span>{!wholesale&&result.totalCents!==undefined&&<strong>{money(result.totalCents)}</strong>}</div><button className="secondary-button full" onClick={copyCode}><Icon name={copied?"check":"copy"}/>{copied?"Código copiado":"Copiar código"}</button>{result.whatsappUrl?<a className="primary-button full whatsapp" href={result.whatsappUrl} target="_blank" rel="noreferrer"><Icon name="whatsapp"/> Enviar por WhatsApp</a>:<a className="primary-button full whatsapp" href={"https://wa.me/?text="+encodeURIComponent("Hola, mi código de pedido es "+result.code)} target="_blank" rel="noreferrer"><Icon name="whatsapp"/> Compartir por WhatsApp</a>}<Link href={href(channel)} className="text-link">Volver al catálogo</Link></div>:<>
