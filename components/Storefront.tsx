@@ -5,7 +5,6 @@ import {useSearchParams} from "next/navigation";
 import type {CartLine,CartPreview,ChannelId,PublicChannel,PublicProduct,PublicVariant,CatalogPage} from "@/lib/types";
 import {money} from "@/lib/format";
 import {Icon} from "./Icons";
-const nav=["Inicio","Paquetes de inicio","Lotes de maquillaje","Más vendidos","Menudeo","Perfumes"];
 const fallback:PublicChannel[]=[{id:"stock",name:"Stock",minimum:1},{id:"bajo-pedido",name:"Bajo pedido",minimum:3},{id:"mayoreo",name:"Mayoreo",minimum:30}];
 const publicChannels=(channels:PublicChannel[])=>fallback.flatMap(c=>channels.filter(channel=>channel.id===c.id));
 type Result={code:string;pieces:number;channel:ChannelId;whatsappUrl:string|null;totalCents?:number};
@@ -190,14 +189,13 @@ function SocialIcons(){
  </div>
 }
 function ProductImage({product,className=""}:{product:{image:string;name:string};className?:string}){return product.image?<img className={className} src={product.image} alt={product.name} loading="lazy"/>:<div className={"no-photo "+className}><Icon name="box"/><span>Sin fotografía</span></div>}
-function StoreHeader({channel,count,current,screen,section}:{channel:ChannelId;count:number;current:PublicChannel;screen:"catalog"|"cart";section:string}){
+function StoreHeader({channel,count,screen}:{channel:ChannelId;count:number;screen:"catalog"|"cart"}){
  return <header className="public-header">
   <div className="public-header-row">
-   {screen==="catalog"?<div className="public-title"><h1>{current.name}</h1><p>Mínimo {current.minimum} {current.minimum===1?"pieza":"piezas"}</p></div>:<Link className="public-back" href={href(channel)}><Icon name="back" width="18"/> Catálogo</Link>}
+   {screen==="cart"&&<Link className="public-back" href={href(channel)}><Icon name="back" width="18"/> Catálogo</Link>}
    <Brand/>
    <Link href={"/carrito?canal="+channel} className="bag-link public-bag" aria-label={"Carrito, "+count+" piezas"}><Icon name="bag" width="24" height="24"/><span>{count}</span></Link>
   </div>
-  <nav className="public-nav" aria-label="Secciones del catálogo">{nav.map(n=><Link key={n} aria-current={screen==="catalog"&&section===n?"page":undefined} href={n==="Inicio"?"/":href(channel,n)}>{n}</Link>)}</nav>
  </header>
 }
 export default function Storefront({screen}:{screen:"home"|"catalog"|"cart"}){
@@ -270,9 +268,10 @@ export default function Storefront({screen}:{screen:"home"|"catalog"|"cart"}){
    <SocialIcons/>
    {error&&<p className="error" role="alert">{error}</p>}
   </div>
- </main>:<><StoreHeader channel={channel} count={count} current={current} screen={screen} section={section}/>
+ </main>:<><StoreHeader channel={channel} count={count} screen={screen}/>
  {screen==="catalog"?<main className="container catalog">
-  <div className="channel-tabs">{channels.map(c=><Link key={c.id} className={channel===c.id?"active":""} href={href(c.id,section==="Todos"?undefined:section)}>{c.name}</Link>)}</div>
+  <h1 className="sr-only">{current.name}</h1>
+  <nav className="channel-tabs" aria-label="Canales de compra">{channels.map(c=><Link key={c.id} className={channel===c.id?"active":""} aria-current={channel===c.id?"page":undefined} href={href(c.id,section==="Todos"?undefined:section)}>{c.name}</Link>)}</nav>
   <div className="catalog-toolbar"><label className="filter-select brand-filter"><Icon name="filter" width="20"/><select aria-label="Filtrar por marca" value={brand} onChange={e=>{setBrand(e.target.value);setPage(1)}}><option value="Todas">Todas las marcas</option>{brands.map(b=><option key={b}>{b}</option>)}</select></label><div className="search-field"><Icon name="search" width="20"/><input aria-label="Buscar productos" placeholder="Buscar producto, marca o SKU" value={search} onChange={e=>{setSearch(e.target.value);setPage(1)}}/></div><label className="filter-select"><select aria-label="Filtrar categoría" value={category} onChange={e=>{setCategory(e.target.value);setPage(1)}}><option value="Todas">Todas las categorías</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label></div>
   <div className="results-line"><span>{loading?"Cargando…":total+" productos"}</span>{section!=="Todos"&&<Link href={href(channel)}>{section} ×</Link>}<span className="result-right">{wholesale?"Cotización personalizada":"Precios en MXN"}</span></div>
   {error&&<div role="alert" className="error">{error}</div>}
